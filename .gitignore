@@ -7,5 +7,7 @@ __pycache__/
 
 faiss_store/
 
+vector_store/
+
 notes.md
 RAG.png
