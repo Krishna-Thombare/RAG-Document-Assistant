@@ -1,1 +1,1 @@
-# RAG-Document-Assistant
+# RAG Document Assistant
