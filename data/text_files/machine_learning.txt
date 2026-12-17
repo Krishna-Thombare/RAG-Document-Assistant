@@ -1,0 +1,31 @@
+Machine Learning
+    Machine Learning (ML) is a branch of Artificial Intelligence (AI) that enables computers to learn from data, identify patterns, and make predictions or decisions without being explicitly programmed for every task.
+
+    It is used in recommendation systems, fraud detection, image recognition, speech recognition, healthcare, autonomous vehicles, and predictive analytics.
+
+    **Key Features:**
+    - Learns from historical data
+    - Identifies patterns and relationships
+    - Makes predictions and decisions
+    - Improves performance with experience
+    - Handles large amounts of data
+
+    **Where is Machine Learning Used?**
+    - Artificial Intelligence (AI)
+    - Data Science
+    - Recommendation Systems
+    - Fraud Detection
+    - Image and Speech Recognition
+    - Healthcare
+    - Predictive Analytics
+    - Autonomous Vehicles
+
+    **Why is Machine Learning so popular?**
+    - Automates complex decision-making tasks
+    - Helps identify hidden patterns in data
+    - Makes accurate predictions
+    - Reduces manual effort
+    - Supports data-driven decisions
+    - Powers modern AI applications
+
+    
