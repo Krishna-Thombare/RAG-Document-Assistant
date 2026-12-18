@@ -53,3 +53,18 @@ def load_all_documents(data_dir: str) -> List[Any]:
             documents.extend(loaded)
         except Exception as e:
             print(f"[ERROR] Failed to load CSV {csv_file}: {e}")
+
+    # Excel files
+    xlsx_files = list(data_path.glob('**/*.xlsx'))
+    print(f"[DEBUG] Found {len(xlsx_files)} Excel files: {[str(f) for f in xlsx_files]}")
+    for xlsx_file in xlsx_files:
+        print(f"[DEBUG] Loading Excel: {xlsx_file}")
+        try:
+            loader = UnstructuredExcelLoader(str(xlsx_file))
+            loaded = loader.load()
+            print(f"[DEBUG] Loaded {len(loaded)} Excel docs from {xlsx_file}")
+            documents.extend(loaded)
+        except Exception as e:
+            print(f"[ERROR] Failed to load Excel {xlsx_file}: {e}")
+
+    
