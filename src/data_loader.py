@@ -67,4 +67,15 @@ def load_all_documents(data_dir: str) -> List[Any]:
         except Exception as e:
             print(f"[ERROR] Failed to load Excel {xlsx_file}: {e}")
 
-    
+    # Word files
+    docx_files = list(data_path.glob('**/*.docx'))
+    print(f"[DEBUG] Found {len(docx_files)} Word files: {[str(f) for f in docx_files]}")
+    for docx_file in docx_files:
+        print(f"[DEBUG] Loading Word: {docx_file}")
+        try:
+            loader = Docx2txtLoader(str(docx_file))
+            loaded = loader.load()
+            print(f"[DEBUG] Loaded {len(loaded)} Word docs from {docx_file}")
+            documents.extend(loaded)
+        except Exception as e:
+            print(f"[ERROR] Failed to load Word {docx_file}: {e}")
