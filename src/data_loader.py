@@ -27,3 +27,18 @@ def load_all_documents(data_dir: str) -> List[Any]:
             documents.extend(loaded)
         except Exception as e:
             print(f"[ERROR] Failed to load PDF {pdf_file}: {e}")
+
+    # TXT files
+    txt_files = list(data_path.glob('**/*.txt'))
+    print(f"[DEBUG] Found {len(txt_files)} TXT files: {[str(f) for f in txt_files]}")
+    for txt_file in txt_files:
+        print(f"[DEBUG] Loading TXT: {txt_file}")
+        try:
+            loader = TextLoader(str(txt_file))
+            loaded = loader.load()
+            print(f"[DEBUG] Loaded {len(loaded)} TXT docs from {txt_file}")
+            documents.extend(loaded)
+        except Exception as e:
+            print(f"[ERROR] Failed to load TXT {txt_file}: {e}")
+
+    
