@@ -41,4 +41,15 @@ def load_all_documents(data_dir: str) -> List[Any]:
         except Exception as e:
             print(f"[ERROR] Failed to load TXT {txt_file}: {e}")
 
-    
+    # CSV files
+    csv_files = list(data_path.glob('**/*.csv'))
+    print(f"[DEBUG] Found {len(csv_files)} CSV files: {[str(f) for f in csv_files]}")
+    for csv_file in csv_files:
+        print(f"[DEBUG] Loading CSV: {csv_file}")
+        try:
+            loader = CSVLoader(str(csv_file))
+            loaded = loader.load()
+            print(f"[DEBUG] Loaded {len(loaded)} CSV docs from {csv_file}")
+            documents.extend(loaded)
+        except Exception as e:
+            print(f"[ERROR] Failed to load CSV {csv_file}: {e}")
