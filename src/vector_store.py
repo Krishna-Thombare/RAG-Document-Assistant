@@ -28,4 +28,13 @@ class FaissVectorStore:
         self.save()
         print(f"[INFO] Vector store built and saved to {self.persist_dir}")
 
+    def add_embeddings(self, embeddings: np.ndarray, metadatas: List[Any] = None):
+        dim = embeddings.shape[1]
+        if self.index is None:
+            self.index = faiss.IndexFlatL2(dim)
+        self.index.add(embeddings)
+        if metadatas:
+            self.metadata.extend(metadatas)
+        print(f"[INFO] Added {embeddings.shape[0]} vectors to Faiss index.")
+
     
