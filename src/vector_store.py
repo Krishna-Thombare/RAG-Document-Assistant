@@ -37,4 +37,10 @@ class FaissVectorStore:
             self.metadata.extend(metadatas)
         print(f"[INFO] Added {embeddings.shape[0]} vectors to Faiss index.")
 
-    
+    def save(self):
+        faiss_path = os.path.join(self.persist_dir, "faiss.index")
+        meta_path = os.path.join(self.persist_dir, "metadata.pkl")
+        faiss.write_index(self.index, faiss_path)
+        with open(meta_path, "wb") as f:
+            pickle.dump(self.metadata, f)
+        print(f"[INFO] Saved Faiss index and metadata to {self.persist_dir}")
