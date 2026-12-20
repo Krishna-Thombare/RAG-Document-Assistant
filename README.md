@@ -14,3 +14,30 @@ A simple Retrieval-Augmented Generation (RAG) project that allows users to ask q
 6. Uses Groq LLM to generate responses based on retrieved information.
 
 ---
+
+## **🛠️ Tech Stack**
+
+- Programming Language: Python
+- LLM Framework: LangChain
+- Embeddings: Sentence Transformers (all-MiniLM-L6-v2)
+- Vector Database: FAISS
+- Large Language Model(LLM): Groq
+- Document Processing: PyPDF, PyMuPDF, Pandas
+- Text Splitting: Recursive Character Text Splitter
+
+---
+
+## **⚙️ Working**
+
+- The project follows a simple RAG pipeline:
+
+1. Document Loading: Documents are loaded from the data/ directory using LangChain document loaders.
+2. Text Chunking: Documents are divided into smaller chunks using Recursive Character Text Splitter to make retrieval more effective.
+3. Embedding Generation: Sentence Transformers converts each text chunk into numerical vector representations.
+4. Vector Storage: The generated embeddings are stored in a FAISS index for efficient similarity search.
+5. Semantic Search: When a user asks a question, the system generates its embedding and retrieves the most relevant document chunks.
+6. Response Generation: The retrieved content is passed as context to the Groq LLM, which generates a response based on the available information.
+
+---
+
+### 👤 **Developed by: Krishna Thombare**
