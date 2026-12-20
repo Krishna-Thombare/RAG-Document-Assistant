@@ -17,8 +17,23 @@ class RAGSearch:
             self.vectorstore.build_from_documents(docs)
         else:
             self.vectorstore.load()
-        groq_api_key = os.getenv("GROQ_API_KEY")
+            groq_api_key = os.getenv("GROQ_API_KEY")
         self.llm = ChatGroq(groq_api_key=groq_api_key, model_name="openai/gpt-oss-20b")
         print(f"[INFO] Groq LLM initialized: {"openai/gpt-oss-20b"}")
 
-    
+    def search_and_summarize(self, query: str, top_k: int = 5) -> str:
+        results = self.vectorstore.query(query, top_k=top_k)
+        texts = [r["metadata"].get("text", "") for r in results if r["metadata"]]
+        context = "\n\n".join(texts)
+        if not context:
+            return "No relevant documents found."
+        prompt = f"""Summarize the following context for the query: '{query}'\n\nContext:\n{context}\n\nSummary:"""
+        response = self.llm.invoke([prompt])
+        return response.content
+
+# Example usage
+if __name__ == "__main__":
+    rag_search = RAGSearch()
+    query = "How does human body work?"
+    summary = rag_search.search_and_summarize(query, top_k=3)
+    print("Summary:", summary)
