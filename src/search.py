@@ -1,38 +1,78 @@
 import os
 from dotenv import load_dotenv
-from src.vector_store import FaissVectorStore
 from langchain_groq import ChatGroq
+
+from src.vector_store import FaissVectorStore
+from src.data_loader import load_all_documents
 
 load_dotenv()
 
 class RAGSearch:
-    def __init__(self, persist_dir: str = "faiss_store", embedding_model: str = "all-MiniLM-L6-v2", llm_model: str = "gemma2-9b-it"):
+
+    def __init__(self, persist_dir="faiss_store", embedding_model="all-MiniLM-L6-v2", llm_model="openai/gpt-oss-20b"):
+
         self.vectorstore = FaissVectorStore(persist_dir, embedding_model)
-        # Load or build vectorstore
+
+        # Check whether FAISS index already exists
         faiss_path = os.path.join(persist_dir, "faiss.index")
         meta_path = os.path.join(persist_dir, "metadata.pkl")
-        if not (os.path.exists(faiss_path) and os.path.exists(meta_path)):
-            from data_loader import load_all_documents
-            docs = load_all_documents("data")
-            self.vectorstore.build_from_documents(docs)
-        else:
+
+        if os.path.exists(faiss_path) and os.path.exists(meta_path):
             self.vectorstore.load()
-            groq_api_key = os.getenv("GROQ_API_KEY")
-        self.llm = ChatGroq(groq_api_key=groq_api_key, model_name="openai/gpt-oss-20b")
-        print(f"[INFO] Groq LLM initialized: {"openai/gpt-oss-20b"}")
+
+        else:
+            print("[INFO] FAISS index not found. Building vector store...")
+            docs = load_all_documents("data")
+
+            if not docs:
+                raise ValueError("No documents found in the data folder.")
+
+            self.vectorstore.build_from_documents(docs)
+
+        # Initialize Groq API key
+        groq_api_key = os.getenv("GROQ_API_KEY")
+
+        if not groq_api_key:
+            raise ValueError(
+                "GROQ_API_KEY not found. Please configure your .env file."
+            )
+
+        # Initialize Groq LLM
+        self.llm = ChatGroq(api_key=groq_api_key, model=llm_model)
+
+        print(f"[INFO] Groq LLM initialized: {llm_model}")
+
 
     def search_and_summarize(self, query: str, top_k: int = 5) -> str:
         results = self.vectorstore.query(query, top_k=top_k)
-        texts = [r["metadata"].get("text", "") for r in results if r["metadata"]]
+        texts = [
+            r["metadata"].get("text", "")
+            for r in results
+            if r["metadata"]
+        ]
         context = "\n\n".join(texts)
+
         if not context:
             return "No relevant documents found."
-        prompt = f"""Summarize the following context for the query: '{query}'\n\nContext:\n{context}\n\nSummary:"""
-        response = self.llm.invoke([prompt])
+
+        prompt = f"""
+        Answer the following question using the provided context.
+
+        Question: {query}
+
+        Context:
+        {context}
+
+        Answer:
+        """
+
+        response = self.llm.invoke(prompt)
+
         return response.content
 
 # Example usage
 if __name__ == "__main__":
+
     rag_search = RAGSearch()
     query = "How does human body work?"
     summary = rag_search.search_and_summarize(query, top_k=3)
