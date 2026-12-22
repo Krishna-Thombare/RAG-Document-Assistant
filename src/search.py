@@ -9,9 +9,9 @@ load_dotenv()
 
 class RAGSearch:
 
-    def __init__(self, persist_dir="faiss_store", embedding_model="all-MiniLM-L6-v2", llm_model="openai/gpt-oss-20b"):
+    def __init__(self, persist_dir="faiss_store", embedding_model="all-MiniLM-L6-v2", llm_model="openai/gpt-oss-20b", data_dir="data", model=None):
 
-        self.vectorstore = FaissVectorStore(persist_dir, embedding_model)
+        self.vectorstore = FaissVectorStore(persist_dir, embedding_model, model=model)
 
         # Check whether FAISS index already exists
         faiss_path = os.path.join(persist_dir, "faiss.index")
@@ -22,7 +22,7 @@ class RAGSearch:
 
         else:
             print("[INFO] FAISS index not found. Building vector store...")
-            docs = load_all_documents("data")
+            docs = load_all_documents(data_dir)
 
             if not docs:
                 raise ValueError("No documents found in the data folder.")
@@ -43,20 +43,18 @@ class RAGSearch:
         print(f"[INFO] Groq LLM initialized: {llm_model}")
 
 
-    def search_and_summarize(self, query: str, top_k: int = 5) -> str:
+    def answer(self, query: str, top_k: int = 5):
+        """Return the LLM answer together with the chunks it was based on."""
         results = self.vectorstore.query(query, top_k=top_k)
-        texts = [
-            r["metadata"].get("text", "")
-            for r in results
-            if r["metadata"]
-        ]
-        context = "\n\n".join(texts)
+        results = [r for r in results if r["metadata"]]
+        context = "\n\n".join(r["metadata"].get("text", "") for r in results)
 
         if not context:
-            return "No relevant documents found."
+            return "No relevant documents found.", []
 
         prompt = f"""
-        Answer the following question using the provided context.
+        Answer the question using only the context below.
+        If the context does not contain the answer, say that the documents do not cover it.
 
         Question: {query}
 
@@ -68,7 +66,10 @@ class RAGSearch:
 
         response = self.llm.invoke(prompt)
 
-        return response.content
+        return response.content, results
+
+    def search_and_summarize(self, query: str, top_k: int = 5) -> str:
+        return self.answer(query, top_k=top_k)[0]
 
 # Example usage
 if __name__ == "__main__":
