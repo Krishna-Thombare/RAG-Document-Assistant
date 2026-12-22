@@ -2,8 +2,8 @@ from pathlib import Path
 from typing import List, Any
 from langchain_community.document_loaders import PyPDFLoader, TextLoader, CSVLoader
 from langchain_community.document_loaders import Docx2txtLoader
-from langchain_community.document_loaders.excel import UnstructuredExcelLoader
-from langchain_community.document_loaders import JSONLoader
+from langchain_core.documents import Document
+import pandas as pd
 
 def load_all_documents(data_dir: str) -> List[Any]:
     """
@@ -34,7 +34,7 @@ def load_all_documents(data_dir: str) -> List[Any]:
     for txt_file in txt_files:
         print(f"[DEBUG] Loading TXT: {txt_file}")
         try:
-            loader = TextLoader(str(txt_file))
+            loader = TextLoader(str(txt_file), encoding="utf-8", autodetect_encoding=True)
             loaded = loader.load()
             print(f"[DEBUG] Loaded {len(loaded)} TXT docs from {txt_file}")
             documents.extend(loaded)
@@ -60,8 +60,12 @@ def load_all_documents(data_dir: str) -> List[Any]:
     for xlsx_file in xlsx_files:
         print(f"[DEBUG] Loading Excel: {xlsx_file}")
         try:
-            loader = UnstructuredExcelLoader(str(xlsx_file))
-            loaded = loader.load()
+            # One document per sheet
+            loaded = [
+                Document(page_content=df.to_csv(index=False), metadata={"source": str(xlsx_file)})
+                for df in pd.read_excel(xlsx_file, sheet_name=None).values()
+                if not df.empty
+            ]
             print(f"[DEBUG] Loaded {len(loaded)} Excel docs from {xlsx_file}")
             documents.extend(loaded)
         except Exception as e:
@@ -86,7 +90,7 @@ def load_all_documents(data_dir: str) -> List[Any]:
     for json_file in json_files:
         print(f"[DEBUG] Loading JSON: {json_file}")
         try:
-            loader = JSONLoader(str(json_file))
+            loader = TextLoader(str(json_file), encoding="utf-8")
             loaded = loader.load()
             print(f"[DEBUG] Loaded {len(loaded)} JSON docs from {json_file}")
             documents.extend(loaded)
