@@ -1,7 +1,33 @@
-Machine Learning
-    Machine Learning (ML) is a branch of Artificial Intelligence (AI) that enables computers to learn from data, identify patterns, and make predictions or decisions without being explicitly programmed for every task.
+Machine Learning:
 
-    It is used in recommendation systems, fraud detection, image recognition, speech recognition, healthcare, autonomous vehicles, and predictive analytics.
+    Machine learning is a field of computing in which systems learn patterns from examples.
+    A dataset contains examples, often represented as rows and columns. Each row describes
+    one observation, and each column describes a feature or target.
+
+    Supervised learning uses examples with known answers. Classification predicts a category,
+    such as whether an email is spam. Regression predicts a numerical value, such as the price
+    of a house.
+
+    Unsupervised learning works with data that does not include a target answer. Clustering
+    groups observations that are similar according to a chosen measure. Dimensionality
+    reduction represents data with fewer variables while attempting to preserve useful structure.
+
+    A training set is used to fit a model. A validation set can help compare model choices.
+    A test set is held back to estimate how well the final model performs on unseen examples.
+    Data leakage occurs when information unavailable at prediction time influences training.
+
+    A model should be evaluated with metrics suited to the task. Accuracy is the fraction of
+    correct classifications. Precision measures how many predicted positives are truly positive.
+    Recall measures how many actual positives are found. For regression, mean absolute error
+    is the average absolute difference between predictions and true values.
+
+    Feature scaling changes the numerical ranges of input variables. Standardization commonly
+    subtracts the mean and divides by the standard deviation. Scaling is especially important
+    for methods that rely on distances, such as k-nearest neighbors.
+
+    A reproducible machine-learning workflow records the dataset version, preprocessing steps,
+    model settings, evaluation results, and software environment. Reproducibility makes it easier
+    to understand, debug, compare, and maintain experiments.
 
     **Key Features:**
     - Learns from historical data
