@@ -33,11 +33,9 @@ try:
 except (FileNotFoundError, KeyError):
     pass
 
-
 @st.cache_resource(show_spinner=False)
 def load_model():
     return SentenceTransformer(EMBEDDING_MODEL)
-
 
 @st.cache_resource(show_spinner="Indexing documents...", max_entries=5)
 def build_rag(file_key, _files):
@@ -57,7 +55,6 @@ def build_rag(file_key, _files):
             model=load_model(),
         )
 
-
 def show_sources(sources):
     with st.expander(f"Retrieved context · {len(sources)} chunks"):
         for i, r in enumerate(sources, 1):
@@ -68,7 +65,6 @@ def show_sources(sources):
             with st.container(border=True):
                 st.caption(f"[{i}] {meta.get('source', 'unknown')}{page} · similarity {score:.2f}")
                 st.text(meta["text"][:400] + ("..." if len(meta["text"]) > 400 else ""))
-
 
 # ---------- Sidebar ----------
 with st.sidebar:
