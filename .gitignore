@@ -6,8 +6,9 @@ __pycache__/
 .env
 
 faiss_store/
-
 vector_store/
+
+.streamlit/secrets.toml
 
 notes.md
 RAG.png
