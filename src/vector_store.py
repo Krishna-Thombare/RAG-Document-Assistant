@@ -85,4 +85,4 @@ if __name__ == "__main__":
     store = FaissVectorStore("faiss_store")
     store.build_from_documents(docs)
     store.load()
-    print(store.query("How does human body work?", top_k=3)) 
+    print(store.query("What is AI and how it has evolved?", top_k=3)) 
