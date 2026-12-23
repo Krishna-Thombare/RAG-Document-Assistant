@@ -1,5 +1,6 @@
 import json
 from contextlib import contextmanager
+
 import mysql.connector
 import streamlit as st
 
@@ -110,3 +111,38 @@ def save_exchange(user_id, conversation_id, question, answer, sources, documents
             ],
         )
         return conversation_id
+
+def rename_conversation(conversation_id: int, user_id: int, title: str):
+    with get_cursor() as cursor:
+        # updated_at = updated_at keeps the chat's place in the list
+        cursor.execute(
+            "UPDATE conversations SET title = %s, updated_at = updated_at WHERE id = %s AND user_id = %s",
+            (title, conversation_id, user_id),
+        )
+
+def delete_conversation(conversation_id: int, user_id: int):
+    """Messages and chunks are removed with the chat (ON DELETE CASCADE)."""
+    with get_cursor() as cursor:
+        cursor.execute(
+            "DELETE FROM conversations WHERE id = %s AND user_id = %s",
+            (conversation_id, user_id),
+        )
+
+def questions_today(user_id: int) -> int:
+    with get_cursor() as cursor:
+        cursor.execute(
+            "SELECT questions FROM daily_usage WHERE user_id = %s AND day = UTC_DATE()",
+            (user_id,),
+        )
+        row = cursor.fetchone()
+        return row["questions"] if row else 0
+
+def count_question(user_id: int):
+    with get_cursor() as cursor:
+        cursor.execute(
+            """
+            INSERT INTO daily_usage (user_id, day, questions) VALUES (%s, UTC_DATE(), 1)
+            ON DUPLICATE KEY UPDATE questions = questions + 1
+            """,
+            (user_id,),
+        )
