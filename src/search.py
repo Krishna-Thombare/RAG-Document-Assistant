@@ -8,8 +8,8 @@ from src.data_loader import load_all_documents
 load_dotenv()
 
 class RAGSearch:
-    
-    def __init__(self, persist_dir="faiss_store", embedding_model="all-MiniLM-L6-v2", llm_model="openai/gpt-oss-20b", data_dir="data", model=None):
+
+    def __init__(self, persist_dir="faiss_store", embedding_model="all-MiniLM-L6-v2", llm_model="openai/gpt-oss-20b", data_dir="data", model=None, chunks=None):
 
         self.vectorstore = FaissVectorStore(persist_dir, embedding_model, model=model)
 
@@ -17,7 +17,10 @@ class RAGSearch:
         faiss_path = os.path.join(persist_dir, "faiss.index")
         meta_path = os.path.join(persist_dir, "metadata.pkl")
 
-        if os.path.exists(faiss_path) and os.path.exists(meta_path):
+        if chunks:
+            self.vectorstore.build_from_chunks(chunks)
+
+        elif os.path.exists(faiss_path) and os.path.exists(meta_path):
             self.vectorstore.load()
 
         else:
@@ -42,31 +45,19 @@ class RAGSearch:
 
         print(f"[INFO] Groq LLM initialized: {llm_model}")
 
-    def rewrite_query(self, query: str, history: list) -> str:
-        """Turn a follow-up question into a complete one using the recent chat."""
-        # Last 2 questions and answers, trimmed to save tokens
-        chat = "\n".join(f"{m['role']}: {m['content'][:500]}" for m in history[-4:])
-
-        prompt = f"""
-        Rewrite the latest question so it makes sense without the chat history.
-        If it is already complete or starts a new topic, return it unchanged.
-        Return only the question. Do not answer it.
-
-        Chat history:
-        {chat}
-
-        Latest question: {query}
-        """
-
-        return self.llm.invoke(prompt).content.strip() or query
-
     def answer(self, query: str, top_k: int = 5, history: list = None):
         """Return the LLM answer together with the chunks it was based on."""
-        # The first question has no history, so it needs no extra LLM call
-        if history:
-            query = self.rewrite_query(query, history)
+        history = history or []
 
-        results = self.vectorstore.query(query, top_k=top_k)
+        # Search with the previous question too, so follow-ups like
+        # "what are its advantages?" find the right chunks
+        previous = [m["content"] for m in history if m["role"] == "user"]
+        search_query = f"{previous[-1]} {query}" if previous else query
+
+        # Last 3 exchanges, trimmed to save tokens
+        chat = "\n".join(f"{m['role']}: {m['content'][:500]}" for m in history[-6:])
+
+        results = self.vectorstore.query(search_query, top_k=top_k)
         results = [r for r in results if r["metadata"]]
         context = "\n\n".join(r["metadata"].get("text", "") for r in results)
 
@@ -75,7 +66,11 @@ class RAGSearch:
 
         prompt = f"""
         Answer the question using only the context below.
+        Use the chat history only to understand what the question refers to.
         If the context does not contain the answer, say that the documents do not cover it.
+
+        Chat history:
+        {chat or "None"}
 
         Question: {query}
 
