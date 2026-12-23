@@ -6,6 +6,7 @@ from pathlib import Path
 import streamlit as st
 from sentence_transformers import SentenceTransformer
 
+from src.database import save_user
 from src.search import RAGSearch
 
 SAMPLE_DIR = Path(__file__).parent / "data"
@@ -66,8 +67,42 @@ def show_sources(sources):
                 st.caption(f"[{i}] {meta.get('source', 'unknown')}{page} · similarity {score:.2f}")
                 st.text(meta["text"][:400] + ("..." if len(meta["text"]) > 400 else ""))
 
+def show_header():
+    st.title("📚 RAG Document Assistant")
+    st.markdown(
+        '<div class="pipeline"><span>Retrieve</span><i>→</i><span>Augment</span><i>→</i>'
+        "<span>Generate</span></div>",
+        unsafe_allow_html=True,
+    )
+
+# ---------- Login ----------
+if "auth" not in st.secrets:
+    st.error("Google login is not set up. Add the [auth] section to .streamlit/secrets.toml.")
+    st.stop()
+
+if not st.user.is_logged_in:
+    show_header()
+    st.caption("Log in to ask questions about your documents.")
+    st.button("Log in with Google", type="primary", on_click=st.login)
+    st.stop()
+
+# Save the user once per session
+if "user_id" not in st.session_state:
+    try:
+        st.session_state.user_id = save_user(
+            st.user["sub"], st.user["email"], st.user.get("name", "")
+        )
+    except Exception as e:
+        print(f"[ERROR] Database: {e}")
+        st.error("Could not connect to the database. Please try again later.")
+        st.button("Log out", on_click=st.logout)
+        st.stop()
+
 # ---------- Sidebar ----------
 with st.sidebar:
+    st.caption(f"Signed in as {st.user.get('name') or st.user['email']}")
+    st.button("Log out", on_click=st.logout, use_container_width=True)
+    st.divider()
     st.subheader("Knowledge base")
     files = st.file_uploader("Upload documents", type=FILE_TYPES, accept_multiple_files=True)
     if files:
@@ -82,12 +117,7 @@ with st.sidebar:
         st.session_state.messages = []
 
 # ---------- Main ----------
-st.title("📚 RAG Document Assistant")
-st.markdown(
-    '<div class="pipeline"><span>Retrieve</span><i>→</i><span>Augment</span><i>→</i>'
-    "<span>Generate</span></div>",
-    unsafe_allow_html=True,
-)
+show_header()
 
 if not os.getenv("GROQ_API_KEY"):
     st.error("GROQ_API_KEY is missing. Add it to a .env file, or to Secrets on Streamlit Cloud.")
