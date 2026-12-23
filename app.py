@@ -4,12 +4,17 @@ import tempfile
 from pathlib import Path
 
 import streamlit as st
+from groq import RateLimitError
 from sentence_transformers import SentenceTransformer
 
 from src.database import (
+    count_question,
+    delete_conversation,
     list_conversations,
     load_chunks,
     load_conversation,
+    questions_today,
+    rename_conversation,
     save_exchange,
     save_user,
 )
@@ -20,6 +25,10 @@ EMBEDDING_MODEL = "all-MiniLM-L6-v2"
 FILE_TYPES = ["pdf", "txt", "csv", "xlsx", "docx", "json"]
 MAX_FILES = 3
 MAX_FILE_MB = 2
+MAX_CHATS = 20
+MAX_QUESTIONS_PER_CHAT = 30
+MAX_QUESTIONS_PER_DAY = 15
+MAX_QUESTION_CHARS = 1000
 
 st.set_page_config(page_title="RAG Document Assistant", page_icon="📚")
 
@@ -102,6 +111,25 @@ def open_chat(conversation_id):
         st.session_state.conversation_id = conversation_id
         st.session_state.documents, st.session_state.messages = chat
 
+def rename_chat(conversation_id):
+    title = st.session_state[f"title_{conversation_id}"].strip()
+    if not title:
+        return
+    try:
+        rename_conversation(conversation_id, st.session_state.user_id, title)
+    except Exception as e:
+        print(f"[ERROR] Database: {e}")
+        st.toast("Could not rename the chat.")
+
+def delete_chat(conversation_id):
+    try:
+        delete_conversation(conversation_id, st.session_state.user_id)
+    except Exception as e:
+        print(f"[ERROR] Database: {e}")
+        st.toast("Could not delete the chat.")
+        return
+    new_chat()
+
 # ---------- Login ----------
 if "auth" not in st.secrets:
     st.error("Google login is not set up. Add the [auth] section to .streamlit/secrets.toml.")
@@ -173,6 +201,26 @@ with st.sidebar:
             use_container_width=True,
         )
 
+    current = next((c for c in chats if c["id"] == conversation_id), None)
+    if current:
+        rename_col, delete_col = st.columns(2)
+        with rename_col.popover("Rename", use_container_width=True):
+            with st.form(f"rename_{conversation_id}", border=False):
+                st.text_input(
+                    "New title", value=current["title"], max_chars=60, key=f"title_{conversation_id}"
+                )
+                st.form_submit_button("Save", on_click=rename_chat, args=(conversation_id,))
+        with delete_col.popover("Delete", use_container_width=True):
+            st.caption("This permanently deletes this chat.")
+            st.button("Yes, delete", on_click=delete_chat, args=(conversation_id,))
+
+    try:
+        used_today = questions_today(st.session_state.user_id)
+        st.caption(f"{used_today} of {MAX_QUESTIONS_PER_DAY} questions used today")
+    except Exception as e:
+        print(f"[ERROR] Database: {e}")
+        used_today = None
+
 # ---------- Main ----------
 show_header()
 
@@ -206,18 +254,44 @@ for message in st.session_state.messages:
         if message.get("sources"):
             show_sources(message["sources"])
 
-if query := st.chat_input("Ask about your documents"):
+# Work out whether another question is allowed
+blocked = None
+if used_today is None:
+    blocked = "Could not check your usage. Please try again later."
+elif used_today >= MAX_QUESTIONS_PER_DAY:
+    blocked = "You have used today's questions. The limit resets at 5:30 AM IST."
+elif len(st.session_state.messages) >= MAX_QUESTIONS_PER_CHAT * 2:
+    blocked = "This chat is full. Please start a new chat."
+elif conversation_id is None and len(chats) >= MAX_CHATS:
+    blocked = f"You have {MAX_CHATS} chats. Delete one to start another."
+
+if blocked:
+    st.info(blocked)
+
+if query := st.chat_input(
+    "Ask about your documents", max_chars=MAX_QUESTION_CHARS, disabled=bool(blocked)
+):
     with st.chat_message("user"):
         st.markdown(query)
     with st.chat_message("assistant"):
         try:
             with st.spinner("Retrieving and generating..."):
                 answer, results = rag.answer(query, top_k=top_k, history=st.session_state.messages)
+        except RateLimitError as e:
+            print(f"[ERROR] Rate limit: {e}")
+            st.error(
+                "The free AI limit has been reached. Wait a minute and try again. "
+                "If it continues, today's shared limit is used up."
+            )
         except Exception as e:
             print(f"[ERROR] Answer: {e}")
             st.error("Could not generate an answer. Please wait a minute and try again.")
         else:
             st.markdown(answer)
+            try:
+                count_question(st.session_state.user_id)
+            except Exception as e:
+                print(f"[ERROR] Database: {e}")
             # Plain Python types, so the sources can be saved as JSON
             sources = [{"distance": float(r["distance"]), "metadata": r["metadata"]} for r in results]
             if sources:
