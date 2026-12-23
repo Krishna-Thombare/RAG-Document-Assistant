@@ -41,7 +41,10 @@ class RAGSearch:
             )
 
         # Initialize Groq LLM
-        self.llm = ChatGroq(api_key=groq_api_key, model=llm_model)
+        # Low reasoning effort and a length cap keep token use within the free tier
+        self.llm = ChatGroq(
+            api_key=groq_api_key, model=llm_model, max_tokens=1024, reasoning_effort="low"
+        )
 
         print(f"[INFO] Groq LLM initialized: {llm_model}")
 
