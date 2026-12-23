@@ -121,7 +121,7 @@ if query := st.chat_input("Ask about your documents"):
     with st.chat_message("assistant"):
         try:
             with st.spinner("Retrieving and generating..."):
-                answer, sources = rag.answer(query, top_k=top_k)
+                answer, sources = rag.answer(query, top_k=top_k, history=st.session_state.messages)
         except Exception as e:
             st.error(f"Could not generate an answer: {e}")
         else:

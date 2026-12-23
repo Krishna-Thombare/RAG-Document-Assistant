@@ -8,7 +8,7 @@ from src.data_loader import load_all_documents
 load_dotenv()
 
 class RAGSearch:
-
+    
     def __init__(self, persist_dir="faiss_store", embedding_model="all-MiniLM-L6-v2", llm_model="openai/gpt-oss-20b", data_dir="data", model=None):
 
         self.vectorstore = FaissVectorStore(persist_dir, embedding_model, model=model)
@@ -42,9 +42,30 @@ class RAGSearch:
 
         print(f"[INFO] Groq LLM initialized: {llm_model}")
 
+    def rewrite_query(self, query: str, history: list) -> str:
+        """Turn a follow-up question into a complete one using the recent chat."""
+        # Last 2 questions and answers, trimmed to save tokens
+        chat = "\n".join(f"{m['role']}: {m['content'][:500]}" for m in history[-4:])
 
-    def answer(self, query: str, top_k: int = 5):
+        prompt = f"""
+        Rewrite the latest question so it makes sense without the chat history.
+        If it is already complete or starts a new topic, return it unchanged.
+        Return only the question. Do not answer it.
+
+        Chat history:
+        {chat}
+
+        Latest question: {query}
+        """
+
+        return self.llm.invoke(prompt).content.strip() or query
+
+    def answer(self, query: str, top_k: int = 5, history: list = None):
         """Return the LLM answer together with the chunks it was based on."""
+        # The first question has no history, so it needs no extra LLM call
+        if history:
+            query = self.rewrite_query(query, history)
+
         results = self.vectorstore.query(query, top_k=top_k)
         results = [r for r in results if r["metadata"]]
         context = "\n\n".join(r["metadata"].get("text", "") for r in results)
