@@ -6,12 +6,20 @@ from pathlib import Path
 import streamlit as st
 from sentence_transformers import SentenceTransformer
 
-from src.database import save_user
+from src.database import (
+    list_conversations,
+    load_chunks,
+    load_conversation,
+    save_exchange,
+    save_user,
+)
 from src.search import RAGSearch
 
 SAMPLE_DIR = Path(__file__).parent / "data"
 EMBEDDING_MODEL = "all-MiniLM-L6-v2"
 FILE_TYPES = ["pdf", "txt", "csv", "xlsx", "docx", "json"]
+MAX_FILES = 3
+MAX_FILE_MB = 2
 
 st.set_page_config(page_title="RAG Document Assistant", page_icon="📚")
 
@@ -39,7 +47,7 @@ def load_model():
     return SentenceTransformer(EMBEDDING_MODEL)
 
 @st.cache_resource(show_spinner="Indexing documents...", max_entries=5)
-def build_rag(file_key, _files):
+def build_rag(index_key, _files, _chunks=None):
     """Build an index for the uploaded files, or for the sample data if there are none."""
     with tempfile.TemporaryDirectory() as tmp:
         data_dir = SAMPLE_DIR
@@ -54,6 +62,7 @@ def build_rag(file_key, _files):
             persist_dir=os.path.join(tmp, "index"),
             data_dir=str(data_dir),
             model=load_model(),
+            chunks=_chunks,
         )
 
 def show_sources(sources):
@@ -74,6 +83,24 @@ def show_header():
         "<span>Generate</span></div>",
         unsafe_allow_html=True,
     )
+
+def new_chat():
+    st.session_state.conversation_id = None
+    st.session_state.documents = []
+    st.session_state.messages = []
+    # A new key gives an empty file uploader
+    st.session_state.uploader_key = st.session_state.get("uploader_key", 0) + 1
+
+def open_chat(conversation_id):
+    try:
+        chat = load_conversation(conversation_id, st.session_state.user_id)
+    except Exception as e:
+        print(f"[ERROR] Database: {e}")
+        st.toast("Could not open that chat.")
+        return
+    if chat:
+        st.session_state.conversation_id = conversation_id
+        st.session_state.documents, st.session_state.messages = chat
 
 # ---------- Login ----------
 if "auth" not in st.secrets:
@@ -98,23 +125,53 @@ if "user_id" not in st.session_state:
         st.button("Log out", on_click=st.logout)
         st.stop()
 
+if "conversation_id" not in st.session_state:
+    new_chat()
+conversation_id = st.session_state.conversation_id
+
 # ---------- Sidebar ----------
 with st.sidebar:
     st.caption(f"Signed in as {st.user.get('name') or st.user['email']}")
     st.button("Log out", on_click=st.logout, use_container_width=True)
     st.divider()
+    st.button("＋ New chat", on_click=new_chat, type="primary", use_container_width=True)
+
     st.subheader("Knowledge base")
-    files = st.file_uploader("Upload documents", type=FILE_TYPES, accept_multiple_files=True)
-    if files:
-        st.caption(f"Answering from your {len(files)} file(s).")
+    files = []
+    if conversation_id is None:
+        files = st.file_uploader(
+            f"Upload up to {MAX_FILES} files, {MAX_FILE_MB} MB each",
+            type=FILE_TYPES,
+            accept_multiple_files=True,
+            key=f"files_{st.session_state.uploader_key}",
+        )
+    documents = [f.name for f in files] if conversation_id is None else st.session_state.documents
+    if documents:
+        for name in documents:
+            st.caption(f"📄 {name}")
     else:
         with st.expander("Using sample documents"):
             for path in sorted(SAMPLE_DIR.rglob("*.*")):
                 if path.suffix.lstrip(".") in FILE_TYPES:
                     st.caption(f"📄 {path.name}")
-    top_k = st.slider("Chunks to retrieve", 1, 8, 3)
-    if st.button("Clear chat", use_container_width=True):
-        st.session_state.messages = []
+    top_k = st.slider("Chunks to retrieve", 1, 8, 4)
+
+    st.subheader("Your chats")
+    try:
+        chats = list_conversations(st.session_state.user_id)
+    except Exception as e:
+        print(f"[ERROR] Database: {e}")
+        chats = []
+        st.caption("Could not load your chats.")
+    for chat in chats:
+        st.button(
+            chat["title"],
+            key=f"chat_{chat['id']}",
+            on_click=open_chat,
+            args=(chat["id"],),
+            type="secondary" if chat["id"] != conversation_id else "primary",
+            use_container_width=True,
+        )
 
 # ---------- Main ----------
 show_header()
@@ -123,21 +180,25 @@ if not os.getenv("GROQ_API_KEY"):
     st.error("GROQ_API_KEY is missing. Add it to a .env file, or to Secrets on Streamlit Cloud.")
     st.stop()
 
-file_key = tuple((f.name, hashlib.sha256(f.getvalue()).hexdigest()) for f in files)
-
-# Start a fresh chat when the documents change
-if st.session_state.get("file_key") != file_key:
-    st.session_state.file_key = file_key
-    st.session_state.messages = []
+if len(files) > MAX_FILES or any(f.size > MAX_FILE_MB * 1024 * 1024 for f in files):
+    st.error(f"Please upload at most {MAX_FILES} files of {MAX_FILE_MB} MB each.")
+    st.stop()
 
 try:
-    rag = build_rag(file_key, files)
+    if conversation_id and documents:
+        # Reopened chat with uploads: rebuild the index from the saved chunks
+        chunks = load_chunks(conversation_id, st.session_state.user_id)
+        rag = build_rag(("chat", conversation_id), [], chunks)
+    else:
+        rag = build_rag(tuple((f.name, hashlib.sha256(f.getvalue()).hexdigest()) for f in files), files)
 except Exception as e:
-    st.error(f"Could not index the documents: {e}")
+    print(f"[ERROR] Indexing: {e}")
+    st.error("Could not index the documents. Check that the files contain readable text.")
     st.stop()
 
 if not st.session_state.messages:
-    st.caption('Ask a question about your documents, e.g. "What is AI and how it has evolved?"')
+    st.caption("Ask a question and get an answer grounded in your documents.")
+    st.caption("Your chats and the text of uploaded documents are saved to your account.")
 
 for message in st.session_state.messages:
     with st.chat_message(message["role"]):
@@ -151,14 +212,33 @@ if query := st.chat_input("Ask about your documents"):
     with st.chat_message("assistant"):
         try:
             with st.spinner("Retrieving and generating..."):
-                answer, sources = rag.answer(query, top_k=top_k, history=st.session_state.messages)
+                answer, results = rag.answer(query, top_k=top_k, history=st.session_state.messages)
         except Exception as e:
-            st.error(f"Could not generate an answer: {e}")
+            print(f"[ERROR] Answer: {e}")
+            st.error("Could not generate an answer. Please wait a minute and try again.")
         else:
             st.markdown(answer)
+            # Plain Python types, so the sources can be saved as JSON
+            sources = [{"distance": float(r["distance"]), "metadata": r["metadata"]} for r in results]
             if sources:
                 show_sources(sources)
             st.session_state.messages += [
                 {"role": "user", "content": query},
                 {"role": "assistant", "content": answer, "sources": sources},
             ]
+            try:
+                st.session_state.conversation_id = save_exchange(
+                    st.session_state.user_id,
+                    conversation_id,
+                    query,
+                    answer,
+                    sources,
+                    documents,
+                    rag.vectorstore.metadata if documents and not conversation_id else None,
+                )
+                st.session_state.documents = documents
+            except Exception as e:
+                print(f"[ERROR] Database: {e}")
+                st.warning("This answer could not be saved.")
+            else:
+                st.rerun()
