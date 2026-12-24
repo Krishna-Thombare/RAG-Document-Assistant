@@ -10,3 +10,5 @@ docx2txt
 pandas
 openpyxl
 python-dotenv
+mysql-connector-python
+Authlib>=1.3.2

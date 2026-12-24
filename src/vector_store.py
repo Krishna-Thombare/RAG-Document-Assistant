@@ -38,6 +38,11 @@ class FaissVectorStore:
         self.save()
         print(f"[INFO] Vector store built and saved to {self.persist_dir}")
 
+    def build_from_chunks(self, chunks: List[dict]):
+        """Rebuild the index from chunks saved earlier (text, source, page)."""
+        embeddings = self.model.encode([c["text"] for c in chunks])
+        self.add_embeddings(np.array(embeddings).astype('float32'), chunks)
+
     def add_embeddings(self, embeddings: np.ndarray, metadatas: List[Any] = None):
         dim = embeddings.shape[1]
         if self.index is None:
