@@ -28,6 +28,7 @@ MAX_FILE_MB = 2
 MAX_CHATS = 20
 MAX_QUESTIONS_PER_CHAT = 30
 MAX_QUESTIONS_PER_DAY = 15
+MAX_GUEST_QUESTIONS_PER_DAY = 30  # shared by all guests
 MAX_QUESTION_CHARS = 1000
 
 st.set_page_config(page_title="RAG Document Assistant", page_icon="📚")
@@ -135,23 +136,29 @@ if "auth" not in st.secrets:
     st.error("Google login is not set up. Add the [auth] section to .streamlit/secrets.toml.")
     st.stop()
 
-if not st.user.is_logged_in:
-    show_header()
-    st.caption("Log in to ask questions about your documents.")
-    st.button("Log in with Google", type="primary", on_click=st.login)
-    st.stop()
+logged_in = st.user.is_logged_in
 
-# Save the user once per session
-if "user_id" not in st.session_state:
+# All guests share one database record, used only to count their questions.
+# Never list, load or save chats with it.
+identity = st.user["sub"] if logged_in else "guest"
+
+if st.session_state.get("identity") != identity:
     try:
-        st.session_state.user_id = save_user(
-            st.user["sub"], st.user["email"], st.user.get("name", "")
-        )
+        if logged_in:
+            user_id = save_user(identity, st.user["email"], st.user.get("name", ""))
+        else:
+            user_id = save_user("guest", "", "Guest")
     except Exception as e:
         print(f"[ERROR] Database: {e}")
-        st.error("Could not connect to the database. Please try again later.")
-        st.button("Log out", on_click=st.logout)
-        st.stop()
+        if logged_in:
+            st.error("Could not connect to the database. Please try again later.")
+            st.button("Log out", on_click=st.logout)
+            st.stop()
+        user_id = None
+    else:
+        st.session_state.identity = identity
+    st.session_state.user_id = user_id
+    new_chat()
 
 if "conversation_id" not in st.session_state:
     new_chat()
@@ -159,8 +166,12 @@ conversation_id = st.session_state.conversation_id
 
 # ---------- Sidebar ----------
 with st.sidebar:
-    st.caption(f"Signed in as {st.user.get('name') or st.user['email']}")
-    st.button("Log out", on_click=st.logout, use_container_width=True)
+    if logged_in:
+        st.caption(f"Signed in as {st.user.get('name') or st.user['email']}")
+        st.button("Log out", on_click=st.logout, use_container_width=True)
+    else:
+        st.button("Log in with Google", on_click=st.login, use_container_width=True)
+        st.caption("Log in to save your chats.")
     st.divider()
     st.button("＋ New chat", on_click=new_chat, type="primary", use_container_width=True)
 
@@ -184,42 +195,45 @@ with st.sidebar:
                     st.caption(f"📄 {path.name}")
     top_k = st.slider("Chunks to retrieve", 1, 8, 4)
 
-    st.subheader("Your chats")
-    try:
-        chats = list_conversations(st.session_state.user_id)
-    except Exception as e:
-        print(f"[ERROR] Database: {e}")
-        chats = []
-        st.caption("Could not load your chats.")
-    for chat in chats:
-        st.button(
-            chat["title"],
-            key=f"chat_{chat['id']}",
-            on_click=open_chat,
-            args=(chat["id"],),
-            type="secondary" if chat["id"] != conversation_id else "primary",
-            use_container_width=True,
-        )
+    chats = []
+    if logged_in:
+        st.subheader("Your chats")
+        try:
+            chats = list_conversations(st.session_state.user_id)
+        except Exception as e:
+            print(f"[ERROR] Database: {e}")
+            chats = []
+            st.caption("Could not load your chats.")
+        for chat in chats:
+            st.button(
+                chat["title"],
+                key=f"chat_{chat['id']}",
+                on_click=open_chat,
+                args=(chat["id"],),
+                type="secondary" if chat["id"] != conversation_id else "primary",
+                use_container_width=True,
+            )
 
-    current = next((c for c in chats if c["id"] == conversation_id), None)
-    if current:
-        rename_col, delete_col = st.columns(2)
-        with rename_col.popover("Rename", use_container_width=True):
-            with st.form(f"rename_{conversation_id}", border=False):
-                st.text_input(
-                    "New title", value=current["title"], max_chars=60, key=f"title_{conversation_id}"
-                )
-                st.form_submit_button("Save", on_click=rename_chat, args=(conversation_id,))
-        with delete_col.popover("Delete", use_container_width=True):
-            st.caption("This permanently deletes this chat.")
-            st.button("Yes, delete", on_click=delete_chat, args=(conversation_id,))
+        current = next((c for c in chats if c["id"] == conversation_id), None)
+        if current:
+            rename_col, delete_col = st.columns(2)
+            with rename_col.popover("Rename", use_container_width=True):
+                with st.form(f"rename_{conversation_id}", border=False):
+                    st.text_input(
+                        "New title", value=current["title"], max_chars=60, key=f"title_{conversation_id}"
+                    )
+                    st.form_submit_button("Save", on_click=rename_chat, args=(conversation_id,))
+            with delete_col.popover("Delete", use_container_width=True):
+                st.caption("This permanently deletes this chat.")
+                st.button("Yes, delete", on_click=delete_chat, args=(conversation_id,))
 
     try:
-        used_today = questions_today(st.session_state.user_id)
-        st.caption(f"{used_today} of {MAX_QUESTIONS_PER_DAY} questions used today")
+        used_today = questions_today(st.session_state.user_id) if st.session_state.user_id else None
     except Exception as e:
         print(f"[ERROR] Database: {e}")
         used_today = None
+    if logged_in and used_today is not None:
+        st.caption(f"{used_today} of {MAX_QUESTIONS_PER_DAY} questions used today")
 
 # ---------- Main ----------
 show_header()
@@ -231,6 +245,13 @@ if not os.getenv("GROQ_API_KEY"):
 if len(files) > MAX_FILES or any(f.size > MAX_FILE_MB * 1024 * 1024 for f in files):
     st.error(f"Please upload at most {MAX_FILES} files of {MAX_FILE_MB} MB each.")
     st.stop()
+
+# Guests can change files at any time, so start fresh when they do
+if not logged_in:
+    file_names = [(f.name, f.size) for f in files]
+    if st.session_state.get("guest_files", []) != file_names:
+        st.session_state.messages = []
+    st.session_state.guest_files = file_names
 
 try:
     if conversation_id and documents:
@@ -246,7 +267,10 @@ except Exception as e:
 
 if not st.session_state.messages:
     st.caption('Ask a question about your documents, e.g. "What is AI and how it has evolved?"')
-    st.caption("Your chats and the text of uploaded documents are saved to your account.")
+    if logged_in:
+        st.caption("Your chats and the text of uploaded documents are saved to your account.")
+    else:
+        st.caption("Log in to save your chats. Guest chats are lost on refresh.")
 
 for message in st.session_state.messages:
     with st.chat_message(message["role"]):
@@ -258,7 +282,9 @@ for message in st.session_state.messages:
 blocked = None
 if used_today is None:
     blocked = "Could not check your usage. Please try again later."
-elif used_today >= MAX_QUESTIONS_PER_DAY:
+elif not logged_in and used_today >= MAX_GUEST_QUESTIONS_PER_DAY:
+    blocked = "Guest questions are used up for today. Log in to continue."
+elif logged_in and used_today >= MAX_QUESTIONS_PER_DAY:
     blocked = "You have used today's questions. The limit resets at 5:30 AM IST."
 elif len(st.session_state.messages) >= MAX_QUESTIONS_PER_CHAT * 2:
     blocked = "This chat is full. Please start a new chat."
@@ -300,6 +326,8 @@ if query := st.chat_input(
                 {"role": "user", "content": query},
                 {"role": "assistant", "content": answer, "sources": sources},
             ]
+            if not logged_in:
+                st.stop()  # guest chats are not saved
             try:
                 st.session_state.conversation_id = save_exchange(
                     st.session_state.user_id,
