@@ -245,7 +245,7 @@ except Exception as e:
     st.stop()
 
 if not st.session_state.messages:
-    st.caption("Ask a question and get an answer grounded in your documents.")
+    st.caption('Ask a question about your documents, e.g. "What is AI and how it has evolved?"')
     st.caption("Your chats and the text of uploaded documents are saved to your account.")
 
 for message in st.session_state.messages:
