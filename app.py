@@ -33,14 +33,22 @@ MAX_QUESTION_CHARS = 1000
 
 st.set_page_config(page_title="RAG Document Assistant", page_icon="📚")
 
+# Colours come from .streamlit/config.toml; this adds the finishing touches
 st.markdown(
     """
     <style>
-      .block-container { padding-top: 3rem; }
-      .pipeline { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin-bottom: 1.5rem; }
-      .pipeline span { border: 1px solid #2dd4bf55; border-radius: 999px; padding: .2rem .8rem;
-                       font: .8rem monospace; color: #2dd4bf; }
-      .pipeline i { opacity: .5; font-style: normal; }
+      .block-container { padding-top: 3.5rem; }
+      .hero { text-align: center; margin-bottom: 1.2rem; }
+      .hero h1 { padding-bottom: .6rem; }
+      .pill { display: inline-block; border: 1px solid #4f8cff; background: #4f8cff1f; color: #a9c7ff;
+              border-radius: 99px; padding: .2rem .8rem; margin: 0 .25rem .4rem; font-size: .85rem;
+              font-weight: 600; }
+      .pill.low { border-color: #f5b642; background: #f5b6421f; color: #ffd27a; }
+      .note { background: #4f8cff1f; border-left: 4px solid #4f8cff; border-radius: 8px;
+              padding: .75rem 1rem; margin-bottom: 1rem; font-weight: 500; }
+      .note.warn { background: #f5b6421f; border-left-color: #f5b642; }
+      [data-testid="stSidebar"] { border-right: 1px solid #243766; }
+      [data-testid="stChatMessage"] { border: 1px solid #243766; border-radius: 14px; padding-right: 1rem; }
     </style>
     """,
     unsafe_allow_html=True,
@@ -86,13 +94,17 @@ def show_sources(sources):
                 st.caption(f"[{i}] {meta.get('source', 'unknown')}{page} · similarity {score:.2f}")
                 st.text(meta["text"][:400] + ("..." if len(meta["text"]) > 400 else ""))
 
-def show_header():
-    st.title("📚 RAG Document Assistant")
+def show_header(quota=None, low=False):
+    badge = f'<span class="pill{" low" if low else ""}">⚡ {quota}</span>' if quota else ""
     st.markdown(
-        '<div class="pipeline"><span>Retrieve</span><i>→</i><span>Augment</span><i>→</i>'
-        "<span>Generate</span></div>",
+        '<div class="hero"><h1>📚 Ask Your Documents</h1>'
+        f'<span class="pill">Retrieve → Augment → Generate</span>{badge}</div>',
         unsafe_allow_html=True,
     )
+
+def show_note(text, warn=False):
+    """A highlighted message. Only pass fixed text, never user input."""
+    st.markdown(f'<div class="note{" warn" if warn else ""}">{text}</div>', unsafe_allow_html=True)
 
 def new_chat():
     st.session_state.conversation_id = None
@@ -167,76 +179,98 @@ conversation_id = st.session_state.conversation_id
 # ---------- Sidebar ----------
 with st.sidebar:
     if logged_in:
-        st.caption(f"Signed in as {st.user.get('name') or st.user['email']}")
+        st.markdown(f"**👤 {st.user.get('name') or st.user['email']}**")
         st.button("Log out", on_click=st.logout, use_container_width=True)
     else:
         st.button("Log in with Google", on_click=st.login, use_container_width=True)
         st.caption("Log in to save your chats.")
-    st.divider()
     st.button("＋ New chat", on_click=new_chat, type="primary", use_container_width=True)
 
-    st.subheader("Knowledge base")
-    files = []
-    if conversation_id is None:
-        files = st.file_uploader(
-            f"Upload up to {MAX_FILES} files, {MAX_FILE_MB} MB each",
-            type=FILE_TYPES,
-            accept_multiple_files=True,
-            key=f"files_{st.session_state.uploader_key}",
-        )
-    documents = [f.name for f in files] if conversation_id is None else st.session_state.documents
-    if documents:
-        for name in documents:
-            st.caption(f"📄 {name}")
+    # Guests have no saved chats, so their documents tab comes first
+    if logged_in:
+        chats_tab, docs_tab, settings_tab = st.tabs(["💬 Chats", "📚 Docs", "⚙️ Settings"])
     else:
-        with st.expander("Using sample documents"):
-            for path in sorted(SAMPLE_DIR.rglob("*.*")):
-                if path.suffix.lstrip(".") in FILE_TYPES:
-                    st.caption(f"📄 {path.name}")
-    top_k = st.slider("Chunks to retrieve", 1, 8, 4)
+        docs_tab, chats_tab, settings_tab = st.tabs(["📚 Docs", "💬 Chats", "⚙️ Settings"])
+
+    with docs_tab:
+        files = []
+        if conversation_id is None:
+            files = st.file_uploader(
+                f"Upload up to {MAX_FILES} files, {MAX_FILE_MB} MB each",
+                type=FILE_TYPES,
+                accept_multiple_files=True,
+                key=f"files_{st.session_state.uploader_key}",
+            )
+        documents = [f.name for f in files] if conversation_id is None else st.session_state.documents
+        if documents:
+            st.caption("Answering from:")
+            for name in documents:
+                st.caption(f"📄 {name}")
+        else:
+            with st.expander("Using sample documents"):
+                for path in sorted(SAMPLE_DIR.rglob("*.*")):
+                    if path.suffix.lstrip(".") in FILE_TYPES:
+                        st.caption(f"📄 {path.name}")
+
+    with settings_tab:
+        top_k = st.slider(
+            "Chunks to retrieve", 1, 8, 4, help="How many document pieces are used for each answer"
+        )
 
     chats = []
-    if logged_in:
-        st.subheader("Your chats")
-        try:
-            chats = list_conversations(st.session_state.user_id)
-        except Exception as e:
-            print(f"[ERROR] Database: {e}")
-            chats = []
-            st.caption("Could not load your chats.")
-        for chat in chats:
-            st.button(
-                chat["title"],
-                key=f"chat_{chat['id']}",
-                on_click=open_chat,
-                args=(chat["id"],),
-                type="secondary" if chat["id"] != conversation_id else "primary",
-                use_container_width=True,
-            )
+    with chats_tab:
+        if not logged_in:
+            st.caption("Log in to see your saved chats.")
+        else:
+            try:
+                chats = list_conversations(st.session_state.user_id)
+            except Exception as e:
+                print(f"[ERROR] Database: {e}")
+                st.caption("Could not load your chats.")
+            else:
+                if not chats:
+                    st.caption("No saved chats yet. Ask your first question.")
+            for chat in chats:
+                st.button(
+                    chat["title"],
+                    key=f"chat_{chat['id']}",
+                    on_click=open_chat,
+                    args=(chat["id"],),
+                    type="secondary" if chat["id"] != conversation_id else "primary",
+                    use_container_width=True,
+                )
 
-        current = next((c for c in chats if c["id"] == conversation_id), None)
-        if current:
-            rename_col, delete_col = st.columns(2)
-            with rename_col.popover("Rename", use_container_width=True):
-                with st.form(f"rename_{conversation_id}", border=False):
-                    st.text_input(
-                        "New title", value=current["title"], max_chars=60, key=f"title_{conversation_id}"
-                    )
-                    st.form_submit_button("Save", on_click=rename_chat, args=(conversation_id,))
-            with delete_col.popover("Delete", use_container_width=True):
-                st.caption("This permanently deletes this chat.")
-                st.button("Yes, delete", on_click=delete_chat, args=(conversation_id,))
+            current = next((c for c in chats if c["id"] == conversation_id), None)
+            if current:
+                rename_col, delete_col = st.columns(2)
+                with rename_col.popover("✏️ Rename", use_container_width=True):
+                    with st.form(f"rename_{conversation_id}", border=False):
+                        st.text_input(
+                            "New title",
+                            value=current["title"],
+                            max_chars=60,
+                            key=f"title_{conversation_id}",
+                        )
+                        st.form_submit_button("Save", on_click=rename_chat, args=(conversation_id,))
+                with delete_col.popover("🗑️ Delete", use_container_width=True):
+                    st.caption("This permanently deletes this chat.")
+                    st.button("Yes, delete", on_click=delete_chat, args=(conversation_id,))
 
-    try:
-        used_today = questions_today(st.session_state.user_id) if st.session_state.user_id else None
-    except Exception as e:
-        print(f"[ERROR] Database: {e}")
-        used_today = None
-    if logged_in and used_today is not None:
-        st.caption(f"{used_today} of {MAX_QUESTIONS_PER_DAY} questions used today")
+try:
+    used_today = questions_today(st.session_state.user_id) if st.session_state.user_id else None
+except Exception as e:
+    print(f"[ERROR] Database: {e}")
+    used_today = None
 
 # ---------- Main ----------
-show_header()
+quota, low = None, False
+if used_today is not None:
+    limit = MAX_QUESTIONS_PER_DAY if logged_in else MAX_GUEST_QUESTIONS_PER_DAY
+    left = max(0, limit - used_today)
+    low = left <= 3
+    kind = "" if logged_in else "guest "
+    quota = f"{left} of {limit} {kind}questions left today"
+show_header(quota, low)
 
 if not os.getenv("GROQ_API_KEY"):
     st.error("GROQ_API_KEY is missing. Add it to a .env file, or to Secrets on Streamlit Cloud.")
@@ -265,12 +299,13 @@ except Exception as e:
     st.error("Could not index the documents. Check that the files contain readable text.")
     st.stop()
 
+if not logged_in:
+    show_note("💡 Guest chats are lost on refresh. Log in with Google to save them.")
+
 if not st.session_state.messages:
-    st.caption('Ask a question about your documents, e.g. "What is AI and how it has evolved?"')
+    show_note("👋 Ask a question to begin, for example: <b>What is AI and how has it evolved?</b>")
     if logged_in:
         st.caption("Your chats and the text of uploaded documents are saved to your account.")
-    else:
-        st.caption("Log in to save your chats. Guest chats are lost on refresh.")
 
 for message in st.session_state.messages:
     with st.chat_message(message["role"]):
@@ -292,7 +327,7 @@ elif conversation_id is None and len(chats) >= MAX_CHATS:
     blocked = f"You have {MAX_CHATS} chats. Delete one to start another."
 
 if blocked:
-    st.info(blocked)
+    show_note(f"⏳ {blocked}", warn=True)
 
 if query := st.chat_input(
     "Ask about your documents", max_chars=MAX_QUESTION_CHARS, disabled=bool(blocked)
@@ -327,7 +362,7 @@ if query := st.chat_input(
                 {"role": "assistant", "content": answer, "sources": sources},
             ]
             if not logged_in:
-                st.stop()  # guest chats are not saved
+                st.rerun()  # guest chats are not saved; rerun to update the counter
             try:
                 st.session_state.conversation_id = save_exchange(
                     st.session_state.user_id,
