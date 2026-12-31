@@ -11,7 +11,9 @@ class EmbeddingPipeline:
         # Reuse an already loaded model if one is passed in
         self.model = model or SentenceTransformer(model_name)
 
+    # Text-Splitting
     def chunk_documents(self, documents: List[Any]) -> List[Any]:
+        # Divides large documents into smaller chunks
         splitter = RecursiveCharacterTextSplitter(
             chunk_size=self.chunk_size,
             chunk_overlap=self.chunk_overlap,
@@ -22,11 +24,13 @@ class EmbeddingPipeline:
         print(f"[INFO] Split {len(documents)} documents into {len(chunks)} chunks.")
         return chunks
 
+    # Converts text data into numerical data
     def embed_chunks(self, chunks: List[Any]) -> np.ndarray:
         texts = [chunk.page_content for chunk in chunks]
         print(f"[INFO] Generating embeddings for {len(texts)} chunks...")
         embeddings = self.model.encode(texts, show_progress_bar=True)
         print(f"[INFO] Embeddings shape: {embeddings.shape}")
+
         return embeddings
 
 # Example usage
