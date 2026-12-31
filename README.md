@@ -13,7 +13,6 @@ A simple Retrieval-Augmented Generation (RAG) project that allows users to ask q
 3. Follow-up questions that understand the recent conversation
 4. Use it as a guest, or log in with Google to save your chats
 5. Create, reopen, continue, rename and delete chats
-6. Usage limits to stay within the Groq free tier
 
 ---
 
