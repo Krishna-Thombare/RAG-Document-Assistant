@@ -7,8 +7,9 @@ from src.data_loader import load_all_documents
 
 load_dotenv()
 
+# Connects FAISS Vector Store with LLM.
 class RAGSearch:
-
+    # Intialize Vector Store
     def __init__(self, persist_dir="faiss_store", embedding_model="all-MiniLM-L6-v2", llm_model="openai/gpt-oss-20b", data_dir="data", model=None, chunks=None):
 
         self.vectorstore = FaissVectorStore(persist_dir, embedding_model, model=model)
@@ -41,13 +42,13 @@ class RAGSearch:
             )
 
         # Initialize Groq LLM
-        # Low reasoning effort and a length cap keep token use within the free tier
         self.llm = ChatGroq(
             api_key=groq_api_key, model=llm_model, max_tokens=1024, reasoning_effort="low"
         )
 
         print(f"[INFO] Groq LLM initialized: {llm_model}")
 
+    # Retrieval Process and Answer Generation
     def answer(self, query: str, top_k: int = 5, history: list = None):
         """Return the LLM answer together with the chunks it was based on."""
         history = history or []
