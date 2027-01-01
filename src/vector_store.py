@@ -23,6 +23,8 @@ class FaissVectorStore:
     # Building the Vector Store
     def build_from_documents(self, documents: List[Any]):
         print(f"[INFO] Building vector store from {len(documents)} raw documents...")
+        
+        # Text-Splitting
         emb_pipe = EmbeddingPipeline(model_name=self.embedding_model, chunk_size=self.chunk_size, chunk_overlap=self.chunk_overlap, model=self.model)
         chunks = emb_pipe.chunk_documents(documents)
         if not chunks:
@@ -45,15 +47,17 @@ class FaissVectorStore:
         embeddings = self.model.encode([c["text"] for c in chunks])
         self.add_embeddings(np.array(embeddings).astype('float32'), chunks)
 
+    # Create FAISS Index and add vectors to it
     def add_embeddings(self, embeddings: np.ndarray, metadatas: List[Any] = None):
         dim = embeddings.shape[1]
         if self.index is None:
-            self.index = faiss.IndexFlatL2(dim)
+            self.index = faiss.IndexFlatL2(dim)   # L2 represents Euclidean distance - measure the distance between vectors
         self.index.add(embeddings)
         if metadatas:
             self.metadata.extend(metadatas)
         print(f"[INFO] Added {embeddings.shape[0]} vectors to Faiss index.")
 
+    # Save FAISS Index and Metadata
     def save(self):
         faiss_path = os.path.join(self.persist_dir, "faiss.index")
         meta_path = os.path.join(self.persist_dir, "metadata.pkl")
@@ -62,6 +66,7 @@ class FaissVectorStore:
             pickle.dump(self.metadata, f)
         print(f"[INFO] Saved Faiss index and metadata to {self.persist_dir}")
 
+    # Load FAISS and Metadata
     def load(self):
         faiss_path = os.path.join(self.persist_dir, "faiss.index")
         meta_path = os.path.join(self.persist_dir, "metadata.pkl")
@@ -70,8 +75,9 @@ class FaissVectorStore:
             self.metadata = pickle.load(f)
         print(f"[INFO] Loaded Faiss index and metadata from {self.persist_dir}")
 
+    # Search for Relevant Information
     def search(self, query_embedding: np.ndarray, top_k: int = 5):
-        D, I = self.index.search(query_embedding, top_k)
+        D, I = self.index.search(query_embedding, top_k)   # D = Distance | I = Index
         results = []
         for idx, dist in zip(I[0], D[0]):
             # FAISS returns -1 when there are fewer than top_k vectors
@@ -79,11 +85,14 @@ class FaissVectorStore:
                 continue
             meta = self.metadata[idx] if idx < len(self.metadata) else None
             results.append({"index": idx, "distance": dist, "metadata": meta})
+            
         return results
 
+    # Converts Question into an Embedding 
     def query(self, query_text: str, top_k: int = 5):
         print(f"[INFO] Querying vector store for: '{query_text}'")
         query_emb = self.model.encode([query_text]).astype('float32')
+
         return self.search(query_emb, top_k=top_k)
 
 # Example usage
