@@ -11,7 +11,7 @@ def load_all_documents(data_dir: str) -> List[Any]:
     Supported: PDF, TXT, CSV, Excel, Word, JSON
     """
     # Use project root data folder
-    data_path = Path(data_dir).resolve()
+    data_path = Path(data_dir).resolve()   # get actual path of data folder
     print(f"[DEBUG] Data path: {data_path}")
     documents = []
 

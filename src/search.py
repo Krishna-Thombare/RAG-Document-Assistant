@@ -63,11 +63,12 @@ class RAGSearch:
 
         results = self.vectorstore.query(search_query, top_k=top_k)
         results = [r for r in results if r["metadata"]]
-        context = "\n\n".join(r["metadata"].get("text", "") for r in results)
+        context = "\n\n".join(r["metadata"].get("text", "") for r in results)   # Context for LLM
 
         if not context:
             return "No relevant documents found.", []
 
+        # Prompt for LLM
         prompt = f"""
         Answer the question using only the context below.
         Use the chat history only to understand what the question refers to.
@@ -83,7 +84,7 @@ class RAGSearch:
 
         Answer:
         """
-
+        # Pass the Prompt to LLM
         response = self.llm.invoke(prompt)
 
         return response.content, results

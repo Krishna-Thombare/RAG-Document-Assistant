@@ -22,9 +22,10 @@ class EmbeddingPipeline:
         )
         chunks = splitter.split_documents(documents)
         print(f"[INFO] Split {len(documents)} documents into {len(chunks)} chunks.")
+        
         return chunks
 
-    # Converts text data into numerical data
+    # Converts text data into numerical data - Sentence Transformer
     def embed_chunks(self, chunks: List[Any]) -> np.ndarray:
         texts = [chunk.page_content for chunk in chunks]
         print(f"[INFO] Generating embeddings for {len(texts)} chunks...")
